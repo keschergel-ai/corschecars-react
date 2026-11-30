@@ -1,9 +1,31 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
 import VehiculoCard from '../components/VehiculoCard';
-import { obtenerVehiculos } from '../data/vehiculosData';
+import { API_BASE_URL, getApiErrorMessage } from '../api';
 
 export default function Ofertas({ onAgregarCarrito }) {
-  const vehiculos = obtenerVehiculos();
+  const [vehiculos, setVehiculos] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const cargarVehiculos = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(await getApiErrorMessage(response));
+        }
+        setVehiculos(await response.json());
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(requestError.message || 'No fue posible cargar los vehículos.');
+        }
+      }
+    };
+
+    cargarVehiculos();
+    return () => controller.abort();
+  }, []);
+
   // Aplicamos un descuento promocional simulado a los vehículos
   const ofertas = vehiculos.map(v => ({
     ...v,
@@ -25,9 +47,15 @@ export default function Ofertas({ onAgregarCarrito }) {
         </p>
 
         <div className="grid-vehiculos">
-          {ofertas.map((v) => (
-            <VehiculoCard key={v.id} vehiculo={v} onAgregarCarrito={onAgregarCarrito} />
-          ))}
+          {error ? (
+            <p role="alert">{error}</p>
+          ) : ofertas.length === 0 ? (
+            <p>No hay ofertas disponibles.</p>
+          ) : (
+            ofertas.map((v) => (
+              <VehiculoCard key={v.id} vehiculo={v} onAgregarCarrito={onAgregarCarrito} />
+            ))
+          )}
         </div>
       </div>
     </main>

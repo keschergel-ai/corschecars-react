@@ -1,12 +1,33 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import VehiculoCard from '../components/VehiculoCard';
-import { obtenerVehiculos } from '../data/vehiculosData';
+import { API_BASE_URL, getApiErrorMessage } from '../api';
 
 export default function Home({ onAgregarCarrito }) {
-  const [vehiculos] = useState(obtenerVehiculos());
+  const [vehiculos, setVehiculos] = useState([]);
   const [categoriaSel, setCategoriaSel] = useState('Todos los Vehículos');
+  const [error, setError] = useState('');
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const cargarVehiculos = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(await getApiErrorMessage(response));
+        }
+        setVehiculos(await response.json());
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(requestError.message || 'No fue posible cargar los vehículos.');
+        }
+      }
+    };
+
+    cargarVehiculos();
+    return () => controller.abort();
+  }, []);
 
   const handleBuscar = (e) => {
     e.preventDefault();
@@ -69,13 +90,19 @@ export default function Home({ onAgregarCarrito }) {
         <div className="card-box">
           <h3>INVENTARIO DESTACADO</h3>
           <div className="grid-vehiculos">
-            {vehiculos.map((v) => (
-              <VehiculoCard 
-                key={v.id} 
-                vehiculo={v} 
-                onAgregarCarrito={onAgregarCarrito} 
-              />
-            ))}
+            {error ? (
+              <p role="alert">{error}</p>
+            ) : vehiculos.length === 0 ? (
+              <p>No hay vehículos disponibles.</p>
+            ) : (
+              vehiculos.map((v) => (
+                <VehiculoCard
+                  key={v.id}
+                  vehiculo={v}
+                  onAgregarCarrito={onAgregarCarrito}
+                />
+              ))
+            )}
           </div>
         </div>
       </div>

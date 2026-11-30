@@ -1,37 +1,50 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL, getApiErrorMessage } from '../api';
 
 export default function Login({ onLogin }) {
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (correo.trim() === '' || clave.trim() === '') {
       setError('Por favor ingresa tu correo y contraseña.');
       return;
     }
 
-    // Validación explícita de credenciales de Administrador
-    if ((correo.toLowerCase() === 'admin@corschecars.cl' || correo.toLowerCase() === 'admin@duocuc.cl') && clave === '123') {
-      const usuarioAdmin = { 
-        nombre: 'Administrador CRSC', 
-        correo: 'admin@corschecars.cl', 
-        rol: 'admin' 
-      };
-      onLogin(usuarioAdmin);
-      navigate('/admin'); // Redirección directa al Panel Administrativo
-    } else {
-      // Usuario cliente normal
-      const usuarioNormal = { 
-        nombre: correo.split('@')[0], 
-        correo, 
-        rol: 'cliente' 
-      };
-      onLogin(usuarioNormal);
-      navigate('/'); // Redirección a la Tienda
+    setCargando(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: correo.trim(), password: clave })
+      });
+
+      if (!response.ok) {
+        throw new Error(await getApiErrorMessage(response));
+      }
+
+      const auth = await response.json();
+      if (!auth.accessToken || !auth.email || !auth.role) {
+        throw new Error('El servidor devolvió una respuesta de autenticación incompleta.');
+      }
+
+      localStorage.setItem('token', auth.accessToken);
+      onLogin({
+        nombre: auth.email.split('@')[0],
+        correo: auth.email,
+        rol: auth.role.toLowerCase()
+      });
+      navigate('/admin');
+    } catch (requestError) {
+      setError(requestError.message || 'No fue posible iniciar sesión.');
+    } finally {
+      setCargando(false);
     }
   };
 
@@ -42,15 +55,6 @@ export default function Login({ onLogin }) {
         <p style={{ textAlign: 'center', fontSize: '0.85rem', color: '#6c757d', marginBottom: '1.5rem' }}>
           Accede a tu cuenta de usuario o administra la plataforma.
         </p>
-
-        {/* Tarjeta Informativa de Credenciales para la Evaluación */}
-        <div style={{ background: '#e7f1ff', borderLeft: '4px solid #0d6efd', padding: '0.8rem', borderRadius: '4px', marginBottom: '1.5rem', fontSize: '0.85rem' }}>
-          <strong>🔑 Credenciales de Prueba:</strong>
-          <ul style={{ margin: '0.4rem 0 0 1.2rem', padding: 0 }}>
-            <li><strong>Admin:</strong> <code>admin@corschecars.cl</code> | Clave: <code>123</code></li>
-            <li><strong>Cliente:</strong> Cualesquiera otros datos (Ej: <code>cliente@duoc.cl</code> | Clave: <code>123</code>)</li>
-          </ul>
-        </div>
 
         {error && (
           <div style={{ background: '#f8d7da', color: '#842029', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
@@ -79,8 +83,8 @@ export default function Login({ onLogin }) {
             />
           </div>
 
-          <button type="submit" className="btn-rojo" style={{ width: '100%', padding: '0.8rem' }}>
-            INGRESAR A LA PLATAFORMA
+          <button type="submit" className="btn-rojo" style={{ width: '100%', padding: '0.8rem' }} disabled={cargando}>
+            {cargando ? 'INGRESANDO...' : 'INGRESAR A LA PLATAFORMA'}
           </button>
         </form>
       </div>

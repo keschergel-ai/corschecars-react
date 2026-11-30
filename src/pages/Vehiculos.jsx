@@ -1,11 +1,32 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import VehiculoCard from '../components/VehiculoCard';
-import { obtenerVehiculos } from '../data/vehiculosData';
+import { API_BASE_URL, getApiErrorMessage } from '../api';
 
 export default function Vehiculos({ onAgregarCarrito }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [todosVehiculos] = useState(obtenerVehiculos());
+  const [todosVehiculos, setTodosVehiculos] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const cargarVehiculos = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(await getApiErrorMessage(response));
+        }
+        setTodosVehiculos(await response.json());
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(requestError.message || 'No fue posible cargar los vehículos.');
+        }
+      }
+    };
+
+    cargarVehiculos();
+    return () => controller.abort();
+  }, []);
 
   // Lee el parámetro 'cat' de la URL (ej: /vehiculos?cat=SUVs)
   const categoriaFiltro = searchParams.get('cat') || 'Todas';
@@ -43,7 +64,11 @@ export default function Vehiculos({ onAgregarCarrito }) {
 
         {/* Grilla de Vehículos */}
         <div className="grid-vehiculos">
-          {vehiculosFiltrados.length > 0 ? (
+          {error ? (
+            <p role="alert" style={{ padding: '1rem 0' }}>{error}</p>
+          ) : todosVehiculos.length === 0 ? (
+            <p style={{ padding: '1rem 0' }}>No hay vehículos disponibles.</p>
+          ) : vehiculosFiltrados.length > 0 ? (
             vehiculosFiltrados.map((v) => (
               <VehiculoCard 
                 key={v.id} 

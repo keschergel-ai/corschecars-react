@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { API_BASE_URL, getApiErrorMessage } from '../api';
 
 export default function Contacto() {
   const [nombre, setNombre] = useState('');
@@ -6,8 +7,9 @@ export default function Contacto() {
   const [mensaje, setMensaje] = useState('');
   const [errores, setErrores] = useState({});
   const [exito, setExito] = useState(false);
+  const [cargando, setCargando] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     let err = {};
     if (!nombre.trim()) err.nombre = 'El nombre es obligatorio';
@@ -16,10 +18,28 @@ export default function Contacto() {
 
     setErrores(err);
     if (Object.keys(err).length === 0) {
-      setExito(true);
-      setNombre('');
-      setCorreo('');
-      setMensaje('');
+      setCargando(true);
+      setExito(false);
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/contactos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: nombre.trim(), email: correo.trim(), mensaje: mensaje.trim() })
+        });
+
+        if (!response.ok) {
+          throw new Error(await getApiErrorMessage(response));
+        }
+
+        setExito(true);
+        setNombre('');
+        setCorreo('');
+        setMensaje('');
+      } catch (requestError) {
+        setErrores({ formulario: requestError.message || 'No fue posible enviar el mensaje.' });
+      } finally {
+        setCargando(false);
+      }
     }
   };
 
@@ -31,6 +51,11 @@ export default function Contacto() {
         {exito && (
           <div style={{ background: '#d4edda', color: '#155724', padding: '1rem', borderRadius: '4px', marginBottom: '1.2rem', fontWeight: 'bold' }}>
             ✓ ¡Mensaje enviado con éxito! Nos pondremos en contacto a la brevedad.
+          </div>
+        )}
+        {errores.formulario && (
+          <div role="alert" style={{ background: '#f8d7da', color: '#842029', padding: '1rem', borderRadius: '4px', marginBottom: '1.2rem' }}>
+            {errores.formulario}
           </div>
         )}
 
@@ -71,8 +96,8 @@ export default function Contacto() {
             {errores.mensaje && <p className="msg-error">{errores.mensaje}</p>}
           </div>
 
-          <button type="submit" className="btn-rojo" style={{ width: '100%' }}>
-            ENVIAR MENSAJE
+          <button type="submit" className="btn-rojo" style={{ width: '100%' }} disabled={cargando}>
+            {cargando ? 'ENVIANDO...' : 'ENVIAR MENSAJE'}
           </button>
         </form>
       </div>
