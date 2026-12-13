@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import VehiculoCard from '../components/VehiculoCard';
-import { API_BASE_URL, getApiErrorMessage } from '../api';
+import { listarVehiculos } from '../services/vehiculoService';
 
 export default function Ofertas({ onAgregarCarrito }) {
   const [vehiculos, setVehiculos] = useState([]);
@@ -10,11 +10,7 @@ export default function Ofertas({ onAgregarCarrito }) {
     const controller = new AbortController();
     const cargarVehiculos = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(await getApiErrorMessage(response));
-        }
-        setVehiculos(await response.json());
+        setVehiculos(await listarVehiculos({ signal: controller.signal }));
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setError(requestError.message || 'No fue posible cargar los vehículos.');

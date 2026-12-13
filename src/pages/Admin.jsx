@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { API_BASE_URL, getApiErrorMessage } from '../api';
+import { isPositiveNumber } from '../utils/formValidation';
+import { vehicleBrands } from '../data/vehicleBrands';
+import {
+  actualizarVehiculo,
+  crearVehiculo,
+  eliminarVehiculo,
+  listarVehiculos
+} from '../services/vehiculoService';
 
 export default function Admin({ usuario, onLogout }) {
   const navigate = useNavigate();
@@ -8,6 +15,7 @@ export default function Admin({ usuario, onLogout }) {
   const [vehiculos, setVehiculos] = useState([]);
   const [vehiculoEditando, setVehiculoEditando] = useState(null);
   const [error, setError] = useState('');
+  const [erroresFormulario, setErroresFormulario] = useState({});
   const [cargando, setCargando] = useState(false);
 
   const [nuevoForm, setNuevoForm] = useState({
@@ -26,11 +34,7 @@ export default function Admin({ usuario, onLogout }) {
     const controller = new AbortController();
     const cargarVehiculos = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(await getApiErrorMessage(response));
-        }
-        setVehiculos(await response.json());
+        setVehiculos(await listarVehiculos({ signal: controller.signal }));
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setError(requestError.message || 'No fue posible cargar los vehículos.');
@@ -65,45 +69,44 @@ export default function Admin({ usuario, onLogout }) {
   const reiniciarFormulario = () => {
     setNuevoForm({ nombre: '', precio: '', categoria: 'SUVs', imagen: '', descripcion: '' });
     setVehiculoEditando(null);
+    setErroresFormulario({});
+  };
+
+  const actualizarCampoVehiculo = (campo, valor) => {
+    setNuevoForm((actual) => ({ ...actual, [campo]: valor }));
+    setErroresFormulario((actuales) => ({ ...actuales, [campo]: undefined }));
   };
 
   const handleGuardar = async (e) => {
     e.preventDefault();
-    if (!nuevoForm.nombre || !nuevoForm.precio) return;
-    const token = localStorage.getItem('token');
-    if (!token) {
+    const nuevosErrores = {};
+    if (!nuevoForm.nombre.trim()) nuevosErrores.nombre = 'El nombre del vehículo es obligatorio.';
+    if (!isPositiveNumber(nuevoForm.precio)) nuevosErrores.precio = 'El precio debe ser un número mayor que cero.';
+    if (!nuevoForm.categoria) nuevosErrores.categoria = 'Selecciona una categoría.';
+    if (!nuevoForm.descripcion.trim()) nuevosErrores.descripcion = 'La descripción es obligatoria.';
+    setErroresFormulario(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) return;
+
+    if (!localStorage.getItem('token')) {
       setError('Tu sesión expiró. Inicia sesión nuevamente para administrar vehículos.');
       return;
     }
 
     const vehiculo = {
-      nombre: nuevoForm.nombre,
+      nombre: nuevoForm.nombre.trim(),
       precio: Number(nuevoForm.precio),
       categoria: nuevoForm.categoria,
       imagen: nuevoForm.imagen || 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=600',
-      descripcion: nuevoForm.descripcion || 'Vehículo incorporado desde el panel de administración.'
+      descripcion: nuevoForm.descripcion.trim()
     };
 
     setCargando(true);
     setError('');
     try {
       const actualizando = vehiculoEditando !== null;
-      const response = await fetch(
-        `${API_BASE_URL}/api/vehiculos${actualizando ? `/${vehiculoEditando}` : ''}`,
-        {
-          method: actualizando ? 'PUT' : 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + localStorage.getItem('token')
-          },
-          body: JSON.stringify(vehiculo)
-        }
-      );
-      if (!response.ok) {
-        throw new Error(await getApiErrorMessage(response));
-      }
-
-      const guardado = await response.json();
+      const guardado = actualizando
+        ? await actualizarVehiculo(vehiculoEditando, vehiculo)
+        : await crearVehiculo(vehiculo);
       setVehiculos((actuales) => actualizando
         ? actuales.map((actual) => actual.id === guardado.id ? guardado : actual)
         : [...actuales, guardado]);
@@ -129,23 +132,14 @@ export default function Admin({ usuario, onLogout }) {
 
   const handleEliminar = async (id) => {
     if (window.confirm('¿Seguro que deseas eliminar este vehículo de la base de datos?')) {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!localStorage.getItem('token')) {
         setError('Tu sesión expiró. Inicia sesión nuevamente para administrar vehículos.');
         return;
       }
 
       setError('');
       try {
-        const response = await fetch(`${API_BASE_URL}/api/vehiculos/${id}`, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': 'Bearer ' + localStorage.getItem('token')
-          }
-        });
-        if (!response.ok) {
-          throw new Error(await getApiErrorMessage(response));
-        }
+        await eliminarVehiculo(id);
         setVehiculos((actuales) => actuales.filter((vehiculo) => vehiculo.id !== id));
       } catch (requestError) {
         setError(requestError.message || 'No fue posible eliminar el vehículo.');
@@ -254,31 +248,87 @@ export default function Admin({ usuario, onLogout }) {
           <div>
             <div className="card-box" style={{ marginBottom: '2rem' }}>
               <h3>Gestión de Productos - {vehiculoEditando === null ? 'Agregar Vehículo (CREATE)' : 'Editar Vehículo (UPDATE)'}</h3>
-              <form onSubmit={handleGuardar} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
+              <form onSubmit={handleGuardar} noValidate autoComplete="off" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
                 <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Nombre Modelo*</label>
-                  <input type="text" value={nuevoForm.nombre} onChange={(e) => setNuevoForm({...nuevoForm, nombre: e.target.value})} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }} />
+                  <label htmlFor="admin-vehiculo-nombre" style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Nombre Modelo*</label>
+                  <input
+                    id="admin-vehiculo-nombre"
+                    type="text"
+                    list="admin-marcas-vehiculos"
+                    value={nuevoForm.nombre}
+                    onChange={(e) => actualizarCampoVehiculo('nombre', e.target.value)}
+                    required
+                    className={erroresFormulario.nombre ? 'error' : ''}
+                    aria-invalid={Boolean(erroresFormulario.nombre)}
+                    aria-describedby={erroresFormulario.nombre ? 'admin-vehiculo-nombre-error' : undefined}
+                    style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}
+                  />
+                  <datalist id="admin-marcas-vehiculos">
+                    {vehicleBrands.map((marca) => <option key={marca} value={marca} />)}
+                  </datalist>
+                  {erroresFormulario.nombre && <p id="admin-vehiculo-nombre-error" className="msg-error">{erroresFormulario.nombre}</p>}
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Precio (CLP)*</label>
-                  <input type="number" value={nuevoForm.precio} onChange={(e) => setNuevoForm({...nuevoForm, precio: e.target.value})} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }} />
+                  <label htmlFor="admin-vehiculo-precio" style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Precio (CLP)*</label>
+                  <input
+                    id="admin-vehiculo-precio"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={nuevoForm.precio}
+                    onChange={(e) => actualizarCampoVehiculo('precio', e.target.value)}
+                    required
+                    className={erroresFormulario.precio ? 'error' : ''}
+                    aria-invalid={Boolean(erroresFormulario.precio)}
+                    aria-describedby={erroresFormulario.precio ? 'admin-vehiculo-precio-error' : undefined}
+                    style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}
+                  />
+                  {erroresFormulario.precio && <p id="admin-vehiculo-precio-error" className="msg-error">{erroresFormulario.precio}</p>}
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Categoría</label>
-                  <select value={nuevoForm.categoria} onChange={(e) => setNuevoForm({...nuevoForm, categoria: e.target.value})} style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}>
+                  <label htmlFor="admin-vehiculo-categoria" style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Categoría*</label>
+                  <select
+                    id="admin-vehiculo-categoria"
+                    value={nuevoForm.categoria}
+                    onChange={(e) => actualizarCampoVehiculo('categoria', e.target.value)}
+                    required
+                    className={erroresFormulario.categoria ? 'error' : ''}
+                    aria-invalid={Boolean(erroresFormulario.categoria)}
+                    aria-describedby={erroresFormulario.categoria ? 'admin-vehiculo-categoria-error' : undefined}
+                    style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}
+                  >
                     <option value="SUVs">SUVs</option>
                     <option value="Deportivos">Deportivos</option>
                     <option value="Camionetas">Camionetas</option>
                     <option value="Seminuevos">Seminuevos</option>
                   </select>
+                  {erroresFormulario.categoria && <p id="admin-vehiculo-categoria-error" className="msg-error">{erroresFormulario.categoria}</p>}
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>URL Imagen</label>
-                  <input type="text" value={nuevoForm.imagen} onChange={(e) => setNuevoForm({...nuevoForm, imagen: e.target.value})} placeholder="https://..." style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }} />
+                  <label htmlFor="admin-vehiculo-imagen" style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>URL Imagen (opcional)</label>
+                  <input
+                    id="admin-vehiculo-imagen"
+                    type="url"
+                    value={nuevoForm.imagen}
+                    onChange={(e) => actualizarCampoVehiculo('imagen', e.target.value)}
+                    placeholder="https://ejemplo.com/vehiculo.jpg"
+                    style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}
+                  />
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
-                  <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Descripción*</label>
-                  <textarea value={nuevoForm.descripcion} onChange={(e) => setNuevoForm({...nuevoForm, descripcion: e.target.value})} required rows="3" style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }} />
+                  <label htmlFor="admin-vehiculo-descripcion" style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem' }}>Descripción*</label>
+                  <textarea
+                    id="admin-vehiculo-descripcion"
+                    value={nuevoForm.descripcion}
+                    onChange={(e) => actualizarCampoVehiculo('descripcion', e.target.value)}
+                    required
+                    rows="3"
+                    className={erroresFormulario.descripcion ? 'error' : ''}
+                    aria-invalid={Boolean(erroresFormulario.descripcion)}
+                    aria-describedby={erroresFormulario.descripcion ? 'admin-vehiculo-descripcion-error' : undefined}
+                    style={{ width: '100%', padding: '0.5rem', marginTop: '0.2rem' }}
+                  />
+                  {erroresFormulario.descripcion && <p id="admin-vehiculo-descripcion-error" className="msg-error">{erroresFormulario.descripcion}</p>}
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
                   <button type="submit" className="btn-rojo" style={{ background: '#198754' }} disabled={cargando}>

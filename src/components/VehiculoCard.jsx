@@ -4,7 +4,7 @@ export default function VehiculoCard({ vehiculo, onAgregarCarrito }) {
   if (!vehiculo) return null;
 
   return (
-    <article className="vehiculo-card">
+    <article className="vehiculo-card h-100">
       <img src={vehiculo.imagen} alt={vehiculo.nombre} />
       <div className="vehiculo-info">
         <h4>{vehiculo.nombre}</h4>
@@ -14,7 +14,7 @@ export default function VehiculoCard({ vehiculo, onAgregarCarrito }) {
         {onAgregarCarrito && (
           <button 
             onClick={() => onAgregarCarrito(vehiculo)}
-            className="btn-rojo"
+            className="btn btn-rojo"
             style={{ width: '100%', marginTop: 'auto' }}
           >
             Añadir al Carrito

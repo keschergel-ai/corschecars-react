@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import VehiculoCard from '../components/VehiculoCard';
-import { API_BASE_URL, getApiErrorMessage } from '../api';
+import { filtrarVehiculos } from '../utils/vehicleSearch';
+import { listarVehiculos } from '../services/vehiculoService';
 
 export default function Vehiculos({ onAgregarCarrito }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -12,11 +13,7 @@ export default function Vehiculos({ onAgregarCarrito }) {
     const controller = new AbortController();
     const cargarVehiculos = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(await getApiErrorMessage(response));
-        }
-        setTodosVehiculos(await response.json());
+        setTodosVehiculos(await listarVehiculos({ signal: controller.signal }));
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setError(requestError.message || 'No fue posible cargar los vehículos.');
@@ -28,20 +25,23 @@ export default function Vehiculos({ onAgregarCarrito }) {
     return () => controller.abort();
   }, []);
 
-  // Lee el parámetro 'cat' de la URL (ej: /vehiculos?cat=SUVs)
   const categoriaFiltro = searchParams.get('cat') || 'Todas';
+  const terminoBusqueda = searchParams.get('q') || '';
 
   const cambiarCategoria = (cat) => {
+    const parametros = new URLSearchParams(searchParams);
     if (cat === 'Todas') {
-      setSearchParams({});
+      parametros.delete('cat');
     } else {
-      setSearchParams({ cat });
+      parametros.set('cat', cat);
     }
+    setSearchParams(parametros);
   };
 
-  const vehiculosFiltrados = categoriaFiltro === 'Todas' 
-    ? todosVehiculos 
+  const vehiculosPorCategoria = categoriaFiltro === 'Todas'
+    ? todosVehiculos
     : todosVehiculos.filter(v => v.categoria.toLowerCase() === categoriaFiltro.toLowerCase());
+  const vehiculosFiltrados = filtrarVehiculos(vehiculosPorCategoria, terminoBusqueda);
 
   return (
     <main className="container">
@@ -63,21 +63,26 @@ export default function Vehiculos({ onAgregarCarrito }) {
         </div>
 
         {/* Grilla de Vehículos */}
-        <div className="grid-vehiculos">
+        <div className="row g-4">
           {error ? (
-            <p role="alert" style={{ padding: '1rem 0' }}>{error}</p>
+            <p className="col-12" role="alert" style={{ padding: '1rem 0' }}>{error}</p>
           ) : todosVehiculos.length === 0 ? (
-            <p style={{ padding: '1rem 0' }}>No hay vehículos disponibles.</p>
+            <p className="col-12" style={{ padding: '1rem 0' }}>No hay vehículos disponibles.</p>
           ) : vehiculosFiltrados.length > 0 ? (
             vehiculosFiltrados.map((v) => (
-              <VehiculoCard 
-                key={v.id} 
-                vehiculo={v} 
-                onAgregarCarrito={onAgregarCarrito} 
-              />
+              <div className="col-12 col-md-6 col-lg-4" key={v.id}>
+                <VehiculoCard
+                  vehiculo={v}
+                  onAgregarCarrito={onAgregarCarrito}
+                />
+              </div>
             ))
           ) : (
-            <p style={{ padding: '1rem 0' }}>No se encontraron vehículos en esta categoría.</p>
+            <p className="col-12" role="status" style={{ padding: '1rem 0' }}>
+              {terminoBusqueda
+                ? `No hay vehículos que coincidan con "${terminoBusqueda}".`
+                : 'No se encontraron vehículos en esta categoría.'}
+            </p>
           )}
         </div>
       </div>

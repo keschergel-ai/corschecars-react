@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import VehiculoCard from '../components/VehiculoCard';
-import { API_BASE_URL, getApiErrorMessage } from '../api';
+import { filtrarVehiculos } from '../utils/vehicleSearch';
+import { vehicleBrands } from '../data/vehicleBrands';
+import { listarVehiculos } from '../services/vehiculoService';
 
 export default function Home({ onAgregarCarrito }) {
   const [vehiculos, setVehiculos] = useState([]);
   const [categoriaSel, setCategoriaSel] = useState('Todos los Vehículos');
+  const [terminoBusqueda, setTerminoBusqueda] = useState('');
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
@@ -13,11 +16,7 @@ export default function Home({ onAgregarCarrito }) {
     const controller = new AbortController();
     const cargarVehiculos = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/vehiculos`, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(await getApiErrorMessage(response));
-        }
-        setVehiculos(await response.json());
+        setVehiculos(await listarVehiculos({ signal: controller.signal }));
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setError(requestError.message || 'No fue posible cargar los vehículos.');
@@ -31,12 +30,22 @@ export default function Home({ onAgregarCarrito }) {
 
   const handleBuscar = (e) => {
     e.preventDefault();
+    const parametros = new URLSearchParams();
     if (categoriaSel !== 'Todos los Vehículos') {
-      navigate(`/vehiculos?cat=${encodeURIComponent(categoriaSel)}`);
-    } else {
-      navigate('/vehiculos');
+      parametros.set('cat', categoriaSel);
     }
+    if (terminoBusqueda.trim()) {
+      parametros.set('q', terminoBusqueda.trim());
+    }
+    const query = parametros.toString();
+    navigate(query ? `/vehiculos?${query}` : '/vehiculos');
   };
+
+  const filtros = [
+    categoriaSel === 'Todos los Vehículos' ? '' : categoriaSel,
+    terminoBusqueda
+  ].filter(Boolean).join(' ');
+  const vehiculosFiltrados = filtrarVehiculos(vehiculos, filtros);
 
   return (
     <main>
@@ -54,8 +63,10 @@ export default function Home({ onAgregarCarrito }) {
         {/* Buscador Rapido */}
         <div className="card-box">
           <h3>BUSCADOR RAPIDO</h3>
-          <form className="buscador-form" onSubmit={handleBuscar}>
-            <select 
+          <form className="buscador-form" onSubmit={handleBuscar} autoComplete="off">
+            <label className="visually-hidden" htmlFor="home-categoria">Categoría del vehículo</label>
+            <select
+              id="home-categoria"
               className="buscador-select"
               value={categoriaSel}
               onChange={(e) => setCategoriaSel(e.target.value)}
@@ -66,11 +77,20 @@ export default function Home({ onAgregarCarrito }) {
               <option value="Camionetas">Camionetas</option>
               <option value="Seminuevos">Seminuevos</option>
             </select>
-            <input 
-              type="text" 
+            <label className="visually-hidden" htmlFor="home-busqueda">Buscar vehículos</label>
+            <input
+              id="home-busqueda"
+              type="search"
               className="buscador-input" 
               placeholder="Ej. Suzuki, Toyota, Honda..." 
+              aria-label="Buscar por marca, modelo, año o categoría"
+              list="home-marcas-vehiculos"
+              value={terminoBusqueda}
+              onChange={(e) => setTerminoBusqueda(e.target.value)}
             />
+            <datalist id="home-marcas-vehiculos">
+              {vehicleBrands.map((marca) => <option key={marca} value={marca} />)}
+            </datalist>
             <button type="submit" className="btn-rojo">BUSCAR</button>
           </form>
         </div>
@@ -89,18 +109,21 @@ export default function Home({ onAgregarCarrito }) {
         {/* Inventario Destacado */}
         <div className="card-box">
           <h3>INVENTARIO DESTACADO</h3>
-          <div className="grid-vehiculos">
+          <div className="row g-4">
             {error ? (
-              <p role="alert">{error}</p>
+              <p className="col-12" role="alert">{error}</p>
             ) : vehiculos.length === 0 ? (
-              <p>No hay vehículos disponibles.</p>
+              <p className="col-12">No hay vehículos disponibles.</p>
+            ) : vehiculosFiltrados.length === 0 ? (
+              <p className="col-12" role="status">No hay vehículos que coincidan con tu búsqueda.</p>
             ) : (
-              vehiculos.map((v) => (
-                <VehiculoCard
-                  key={v.id}
-                  vehiculo={v}
-                  onAgregarCarrito={onAgregarCarrito}
-                />
+              vehiculosFiltrados.map((v) => (
+                <div className="col-12 col-md-6 col-lg-4" key={v.id}>
+                  <VehiculoCard
+                    vehiculo={v}
+                    onAgregarCarrito={onAgregarCarrito}
+                  />
+                </div>
               ))
             )}
           </div>
